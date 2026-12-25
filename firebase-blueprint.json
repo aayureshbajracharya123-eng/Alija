@@ -1,0 +1,144 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Personal assistant settings scoped to each authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["auto", "en", "ne"],
+          "description": "Preferred conversation language mode."
+        },
+        "autoSpeak": {
+          "type": "boolean",
+          "description": "Whether Alija automatically reads replies aloud."
+        },
+        "responseStyle": {
+          "type": "string",
+          "enum": ["balanced", "concise", "detailed"],
+          "description": "Preferred reply depth and tone."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on modification via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "preferredLanguage", "autoSpeak", "responseStyle", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A persistent AI chat conversation thread owned by a user.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Display title of the conversation thread (1-120 chars)."
+        },
+        "preview": {
+          "type": "string",
+          "description": "Short preview snippet of the latest message (0-200 chars)."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the conversation is pinned to the top of the drawer."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Total number of persisted messages in this conversation."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["auto", "en", "ne"],
+          "description": "Language mode used when the thread was created."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated whenever a message is added or thread edited."
+        }
+      },
+      "required": ["title", "preview", "pinned", "messageCount", "language", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single message turn inside a conversation thread.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "description": "Parent conversation document ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "description": "Author role of the message."
+        },
+        "content": {
+          "type": "string",
+          "description": "Message markdown body text (1-32000 chars)."
+        },
+        "hasAttachment": {
+          "type": "boolean",
+          "description": "True when the user attached a photo or document to this turn."
+        },
+        "attachmentLabel": {
+          "type": "string",
+          "description": "Optional display label of the attached photo or document."
+        },
+        "attachmentType": {
+          "type": "string",
+          "enum": ["image", "document"],
+          "description": "Optional type of attachment."
+        },
+        "sourceLinks": {
+          "type": "array",
+          "description": "Optional bounded list (<=8) of web search source links used for grounding."
+        },
+        "sourceTitles": {
+          "type": "array",
+          "description": "Optional bounded list (<=8) of web search source titles matching sourceLinks."
+        },
+        "modelUsed": {
+          "type": "string",
+          "description": "Optional Gemini model identifier that produced this response."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written on creation via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["conversationId", "role", "content", "hasAttachment", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User assistant preferences scoped strictly to the owning UID."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Persistent AI chat conversations belonging to a user."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Ordered message history inside a specific user conversation."
+    }
+  }
+}

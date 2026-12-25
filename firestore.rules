@@ -1,0 +1,148 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang in ['auto', 'en', 'ne'];
+    }
+
+    function isValidResponseStyle(style) {
+      return style is string && style in ['balanced', 'concise', 'detailed'];
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.userId == userId &&
+        isValidLanguage(data.preferredLanguage) &&
+        data.autoSpeak is bool &&
+        isValidResponseStyle(data.responseStyle) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidConversation(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.preview is string && data.preview.size() <= 200 &&
+        data.pinned is bool &&
+        data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 100000 &&
+        isValidLanguage(data.language) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStringList(val, maxItems, maxItemLen) {
+      return val is list &&
+        val.size() <= maxItems &&
+        (val.size() == 0 || (val[0] is string && val[0].size() <= maxItemLen));
+    }
+
+    function isValidChatMessage(data, conversationId) {
+      return data.conversationId == conversationId &&
+        data.role is string && data.role in ['user', 'assistant'] &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 32000 &&
+        data.hasAttachment is bool &&
+        (!('attachmentLabel' in data) || (data.attachmentLabel is string && data.attachmentLabel.size() <= 120)) &&
+        (!('attachmentType' in data) || (data.attachmentType is string && data.attachmentType in ['image', 'document'])) &&
+        (!('sourceLinks' in data) || isValidStringList(data.sourceLinks, 8, 1000)) &&
+        (!('sourceTitles' in data) || isValidStringList(data.sourceTitles, 8, 300)) &&
+        (!('modelUsed' in data) || (data.modelUsed is string && data.modelUsed.size() <= 64)) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'preferredLanguage', 'autoSpeak', 'responseStyle', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'preferredLanguage', 'autoSpeak', 'responseStyle', 'createdAt', 'updatedAt']) &&
+        isValidUserPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserPreferences(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['preferredLanguage', 'autoSpeak', 'responseStyle', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /conversations/{conversationId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(conversationId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(conversationId) &&
+          incoming().keys().hasAll(['title', 'preview', 'pinned', 'messageCount', 'language', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['title', 'preview', 'pinned', 'messageCount', 'language', 'createdAt', 'updatedAt']) &&
+          isValidConversation(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(conversationId) &&
+          isValidConversation(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['preview', 'messageCount', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'preview', 'messageCount', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['language', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(conversationId);
+
+        match /messages/{messageId} {
+          allow list: if isOwner(userId);
+          allow get: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+
+          allow create: if isOwner(userId) &&
+            isValidId(conversationId) &&
+            isValidId(messageId) &&
+            exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)) &&
+            incoming().keys().hasAll(['conversationId', 'role', 'content', 'hasAttachment', 'createdAt']) &&
+            incoming().keys().hasOnly(['conversationId', 'role', 'content', 'hasAttachment', 'attachmentLabel', 'attachmentType', 'sourceLinks', 'sourceTitles', 'modelUsed', 'createdAt']) &&
+            isValidChatMessage(incoming(), conversationId);
+
+          allow update: if isOwner(userId) &&
+            isValidId(conversationId) &&
+            isValidId(messageId) &&
+            isValidChatMessage(incoming(), conversationId) &&
+            incoming().conversationId == existing().conversationId &&
+            incoming().role == existing().role &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['content', 'sourceLinks', 'sourceTitles', 'modelUsed']);
+
+          allow delete: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Alija",
+  "description": "Personal AI assistant for chat, voice, vision, document summaries, and live news in English and Nepali.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
