@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -139,12 +140,14 @@ data class StarterSuggestion(
     val icon: ImageVector
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WelcomeChatView(
     userDisplayName: String?,
     onStarterClick: (String) -> Unit,
     onPickPhoto: () -> Unit,
     onPickDocument: () -> Unit,
+    onPickSpreadsheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val firstName = userDisplayName?.trim()?.substringBefore(" ")?.takeIf { it.isNotBlank() }
@@ -207,9 +210,10 @@ fun WelcomeChatView(
         Spacer(Modifier.height(28.dp))
 
         // Quick multimodal chips
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Surface(
                 onClick = onPickPhoto,
@@ -233,6 +237,32 @@ fun WelcomeChatView(
                     )
                     Text(
                         text = "Analyze photo",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+            Surface(
+                onClick = onPickSpreadsheet,
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("welcome_pick_excel")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.TableChart,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Analyze Excel",
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -347,8 +377,18 @@ fun UserMessageBubble(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val labelLower = message.attachmentLabel.lowercase()
+                    val isSpreadsheetLabel = labelLower.endsWith(".xlsx") ||
+                        labelLower.endsWith(".xls") ||
+                        labelLower.endsWith(".xlsm") ||
+                        labelLower.endsWith(".csv") ||
+                        labelLower.endsWith(".tsv")
                     Icon(
-                        imageVector = if (message.attachmentType == "image") Icons.Rounded.Image else Icons.Rounded.Description,
+                        imageVector = when {
+                            message.attachmentType == "image" -> Icons.Rounded.Image
+                            isSpreadsheetLabel -> Icons.Rounded.TableChart
+                            else -> Icons.Rounded.Description
+                        },
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(15.dp)
@@ -641,6 +681,7 @@ fun AlijaComposerBar(
     onStopClick: () -> Unit,
     onPickPhoto: () -> Unit,
     onPickDocument: () -> Unit,
+    onPickSpreadsheet: () -> Unit,
     onClearAttachment: () -> Unit,
     onVoiceClick: () -> Unit,
     onToggleWebSearch: () -> Unit,
@@ -744,20 +785,47 @@ fun AlijaComposerBar(
                                 }
                                 is StagedAttachment.DocumentAttachment -> {
                                     Icon(
-                                        imageVector = Icons.Rounded.Description,
+                                        imageVector = if (stagedAttachment.isSpreadsheet) {
+                                            Icons.Rounded.TableChart
+                                        } else {
+                                            Icons.Rounded.Description
+                                        },
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
+                                        tint = if (stagedAttachment.isSpreadsheet) {
+                                            MaterialTheme.colorScheme.tertiary
+                                        } else {
+                                            MaterialTheme.colorScheme.secondary
+                                        },
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
-                            Text(
-                                text = stagedAttachment.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 170.dp)
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .widthIn(max = 190.dp)
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = stagedAttachment.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (stagedAttachment is StagedAttachment.DocumentAttachment &&
+                                    stagedAttachment.isSpreadsheet &&
+                                    stagedAttachment.sheetCount > 0
+                                ) {
+                                    val sheetWord = if (stagedAttachment.sheetCount == 1) "sheet" else "sheets"
+                                    Text(
+                                        text = "${stagedAttachment.sheetCount} $sheetWord · ${stagedAttachment.rowCount} rows",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                             IconButton(
                                 onClick = onClearAttachment,
                                 modifier = Modifier.testTag("remove_attachment_button")
@@ -862,6 +930,20 @@ fun AlijaComposerBar(
                                     onClick = {
                                         attachMenuOpen = false
                                         onPickPhoto()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.attach_spreadsheet)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.TableChart,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    },
+                                    onClick = {
+                                        attachMenuOpen = false
+                                        onPickSpreadsheet()
                                     }
                                 )
                                 DropdownMenuItem(

@@ -10,7 +10,8 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
-private const val MAX_DOCUMENT_BYTES = 1_000_000L
+private const val MAX_TEXT_DOCUMENT_BYTES = 1_000_000L
+private const val MAX_SPREADSHEET_BYTES = 10_000_000L
 private const val MAX_IMAGE_DIMENSION = 1024
 
 sealed interface StagedAttachment {
@@ -25,7 +26,10 @@ sealed interface StagedAttachment {
     data class DocumentAttachment(
         override val label: String,
         val content: String,
-        val sizeBytes: Long
+        val sizeBytes: Long,
+        val isSpreadsheet: Boolean = false,
+        val sheetCount: Int = 0,
+        val rowCount: Int = 0
     ) : StagedAttachment
 }
 
@@ -54,7 +58,6 @@ object AttachmentHelper {
             } ?: return@withContext Result.failure(IllegalStateException("Unable to read selected image."))
 
             val scaled = scaleDownIfNeeded(rawBitmap, MAX_IMAGE_DIMENSION)
-            // Re-compress slightly if needed to keep payload compact and fast
             val out = ByteArrayOutputStream()
             scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
             val bytes = out.toByteArray()
@@ -73,12 +76,19 @@ object AttachmentHelper {
     ): Result<StagedAttachment.DocumentAttachment> = withContext(Dispatchers.IO) {
         try {
             val resolver = context.contentResolver
+            val label = queryDisplayName(context, uri) ?: "document.txt"
+            val mimeType = resolver.getType(uri)
+            val isSpreadsheet = SpreadsheetParser.isSpreadsheetFile(label, mimeType)
+            val maxBytes = if (isSpreadsheet) MAX_SPREADSHEET_BYTES else MAX_TEXT_DOCUMENT_BYTES
+            val maxLabel = if (isSpreadsheet) "10 MB" else "1 MB"
+
             val size = queryFileSize(context, uri)
-            if (size != null && size > MAX_DOCUMENT_BYTES) {
+            if (size != null && size > maxBytes) {
                 return@withContext Result.failure(
-                    IllegalArgumentException("Please choose a text file smaller than 1 MB.")
+                    IllegalArgumentException("Please choose a file smaller than $maxLabel.")
                 )
             }
+
             val bytes = resolver.openInputStream(uri)?.use { stream ->
                 val buffer = ByteArrayOutputStream()
                 val chunk = ByteArray(8192)
@@ -87,9 +97,9 @@ object AttachmentHelper {
                     val read = stream.read(chunk)
                     if (read == -1) break
                     total += read
-                    if (total > MAX_DOCUMENT_BYTES) {
+                    if (total > maxBytes) {
                         return@withContext Result.failure(
-                            IllegalArgumentException("Please choose a text file smaller than 1 MB.")
+                            IllegalArgumentException("Please choose a file smaller than $maxLabel.")
                         )
                     }
                     buffer.write(chunk, 0, read)
@@ -97,18 +107,41 @@ object AttachmentHelper {
                 buffer.toByteArray()
             } ?: return@withContext Result.failure(IllegalStateException("Unable to read selected file."))
 
-            val text = bytes.toString(Charsets.UTF_8)
-            if (text.isBlank()) {
+            if (bytes.isEmpty()) {
                 return@withContext Result.failure(IllegalArgumentException("The selected file is empty."))
             }
-            val label = queryDisplayName(context, uri) ?: "document.txt"
-            Result.success(
-                StagedAttachment.DocumentAttachment(
-                    label = label,
-                    content = text,
-                    sizeBytes = bytes.size.toLong()
+
+            if (isSpreadsheet) {
+                val parsed = SpreadsheetParser.parse(bytes, label, mimeType).getOrElse { err ->
+                    return@withContext Result.failure(err)
+                }
+                if (parsed.formattedText.isBlank()) {
+                    return@withContext Result.failure(IllegalArgumentException("No data found in spreadsheet."))
+                }
+                Result.success(
+                    StagedAttachment.DocumentAttachment(
+                        label = label,
+                        content = parsed.formattedText,
+                        sizeBytes = bytes.size.toLong(),
+                        isSpreadsheet = true,
+                        sheetCount = parsed.sheetCount,
+                        rowCount = parsed.totalRows
+                    )
                 )
-            )
+            } else {
+                val text = bytes.toString(Charsets.UTF_8)
+                if (text.isBlank()) {
+                    return@withContext Result.failure(IllegalArgumentException("The selected file is empty."))
+                }
+                Result.success(
+                    StagedAttachment.DocumentAttachment(
+                        label = label,
+                        content = text,
+                        sizeBytes = bytes.size.toLong(),
+                        isSpreadsheet = false
+                    )
+                )
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

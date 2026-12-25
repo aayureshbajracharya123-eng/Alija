@@ -188,7 +188,28 @@ fun AlijaMainScreen(
 
     fun triggerDocPicker() {
         docPickerLauncher.launch(
-            arrayOf("text/*", "application/json", "application/xml")
+            arrayOf(
+                "text/*",
+                "application/json",
+                "application/xml",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.ms-excel"
+            )
+        )
+    }
+
+    fun triggerSpreadsheetPicker() {
+        docPickerLauncher.launch(
+            arrayOf(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.ms-excel",
+                "application/x-excel",
+                "application/x-msexcel",
+                "text/csv",
+                "application/csv",
+                "text/tab-separated-values",
+                "application/octet-stream"
+            )
         )
     }
 
@@ -252,6 +273,7 @@ fun AlijaMainScreen(
                 onStarterClick = viewModel::sendStarterPrompt,
                 onPickPhoto = ::triggerPhotoPicker,
                 onPickDocument = ::triggerDocPicker,
+                onPickSpreadsheet = ::triggerSpreadsheetPicker,
                 onClearAttachment = viewModel::clearAttachment,
                 onVoiceClick = ::triggerVoice,
                 onToggleWebSearch = viewModel::toggleWebSearch,
@@ -392,6 +414,7 @@ private fun AlijaChatScaffold(
     onStarterClick: (String) -> Unit,
     onPickPhoto: () -> Unit,
     onPickDocument: () -> Unit,
+    onPickSpreadsheet: () -> Unit,
     onClearAttachment: () -> Unit,
     onVoiceClick: () -> Unit,
     onToggleWebSearch: () -> Unit,
@@ -515,6 +538,7 @@ private fun AlijaChatScaffold(
                     onStopClick = onStopClick,
                     onPickPhoto = onPickPhoto,
                     onPickDocument = onPickDocument,
+                    onPickSpreadsheet = onPickSpreadsheet,
                     onClearAttachment = onClearAttachment,
                     onVoiceClick = onVoiceClick,
                     onToggleWebSearch = onToggleWebSearch,
@@ -601,7 +625,8 @@ private fun AlijaChatScaffold(
                                     userDisplayName = currentUser.displayName,
                                     onStarterClick = onStarterClick,
                                     onPickPhoto = onPickPhoto,
-                                    onPickDocument = onPickDocument
+                                    onPickDocument = onPickDocument,
+                                    onPickSpreadsheet = onPickSpreadsheet
                                 )
                             }
                         }

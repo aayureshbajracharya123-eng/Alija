@@ -28,6 +28,7 @@
     <string name="action_voice">Voice input</string>
     <string name="action_attach">Attach photo or document</string>
     <string name="attach_photo">Photo from gallery</string>
+    <string name="attach_spreadsheet">Excel or CSV (.xlsx, .xls, .csv)</string>
     <string name="attach_document">Document or code (.txt, .py, .md)</string>
     <string name="settings_title">Assistant Settings</string>
     <string name="settings_language">Preferred language</string>

@@ -267,7 +267,10 @@ class AlijaViewModel(
         val displayPrompt = rawPrompt.ifBlank {
             when (attachment) {
                 is StagedAttachment.ImageAttachment -> "Analyze this photo"
-                is StagedAttachment.DocumentAttachment -> "Summarize ${attachment.label}"
+                is StagedAttachment.DocumentAttachment -> {
+                    if (attachment.isSpreadsheet) "Analyze ${attachment.label}: key insights, totals, and trends"
+                    else "Summarize ${attachment.label}"
+                }
                 null -> ""
             }
         }
@@ -373,6 +376,7 @@ class AlijaViewModel(
                     imageBitmap = imageBitmap,
                     documentName = docAttachment?.label,
                     documentContent = docAttachment?.content,
+                    isSpreadsheet = docAttachment?.isSpreadsheet == true,
                     webContext = webContext,
                     language = language,
                     style = style
